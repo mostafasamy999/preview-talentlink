@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Error Logs Viewer</title>
+  <style>
+:root {
+  --bg: #f5f6f8;
+  --panel: #ffffff;
+  --text: #1c2230;
+  --muted: #5d6576;
+  --line: #dfe3ea;
+  --accent: #2463eb;
+  --accent-text: #ffffff;
+  --danger: #c62828;
+  --ok: #1f7a3e;
+  --chip: #eef1f6;
+  --code: #f1f3f7;
+  --prod: #b3261e;
+  --test: #1f7a3e;
+  --custom: #8a5a00;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12151b;
+    --panel: #1b1f27;
+    --text: #e6e9ef;
+    --muted: #9aa3b2;
+    --line: #2c3240;
+    --accent: #5b8cff;
+    --accent-text: #0b0e14;
+    --danger: #ff6b6b;
+    --ok: #5fd38a;
+    --chip: #242a35;
+    --code: #232833;
+    --prod: #ff7a70;
+    --test: #5fd38a;
+    --custom: #f0b44c;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+.top { padding: 20px 16px 4px; max-width: 1200px; margin: 0 auto; }
+.top h1 { margin: 0; font-size: 22px; }
+.sub { margin: 2px 0 0; color: var(--muted); }
+main { max-width: 1200px; margin: 0 auto; padding: 12px 16px 48px; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+}
+.row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 150px; flex: 1 1 150px; }
+.field.grow { flex: 1 1 100%; }
+.field span { font-size: 12px; color: var(--muted); font-weight: 600; }
+.field em { font-weight: 400; font-style: normal; }
+input, select {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 9px;
+  width: 100%;
+}
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+input[readonly] { color: var(--muted); }
+.actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+button {
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 18px;
+  background: var(--accent);
+  color: var(--accent-text);
+  cursor: pointer;
+}
+button:disabled { opacity: .6; cursor: progress; }
+button.link {
+  background: none;
+  color: var(--accent);
+  padding: 2px 4px;
+  font-weight: 500;
+}
+.status { color: var(--muted); }
+.status.error { color: var(--danger); white-space: pre-wrap; }
+
+.summary {
+  margin: 18px 0 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  color: var(--muted);
+}
+.badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+.badge.prod { color: var(--prod); }
+.badge.test { color: var(--test); }
+.badge.custom { color: var(--custom); }
+
+.list { margin-top: 22px; }
+.list h2 { font-size: 17px; margin: 0 0 4px; }
+.count { color: var(--muted); font-weight: 500; }
+.hint { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+.empty { color: var(--muted); padding: 12px 0; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  min-width: 0;
+}
+.card-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.card h3 { margin: 4px 0 2px; font-size: 15px; overflow-wrap: anywhere; }
+.card .desc { margin: 0 0 8px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.meta { color: var(--muted); font-size: 12.5px; }
+.kind {
+  display: inline-block;
+  font-size: 12px;
+  background: var(--chip);
+  padding: 1px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.file {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 92px;
+  font-size: 11.5px;
+  color: var(--accent);
+  text-decoration: none;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.file img, .file .ext {
+  width: 92px;
+  height: 92px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--chip);
+}
+.file-wrap { position: relative; }
+.dl {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--accent);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+}
+.dl:hover, .dl:focus-visible { background: var(--accent); color: var(--accent-text); }
+button.secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--chip);
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 5px 12px;
+  font-weight: 500;
+}
+button.secondary:hover:not(:disabled) { border-color: var(--accent); }
+button.secondary:disabled { cursor: not-allowed; }
+.icon { flex: none; }
+.file .ext { display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; color: var(--muted); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.chip {
+  font: inherit;
+  font-size: 12.5px;
+  background: var(--chip);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-weight: 500;
+}
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+
+.table-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; min-width: 760px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--panel); position: sticky; top: 0; }
+td.sum { overflow-wrap: anywhere; max-width: 460px; }
+td.nowrap { white-space: nowrap; }
+tr.detail td { background: var(--code); }
+pre.json {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  max-height: 420px;
+  overflow: auto;
+}
+details.raw { margin-top: 8px; }
+details.raw summary { cursor: pointer; color: var(--accent); font-size: 12.5px; }
+
+@media (max-width: 600px) {
+  .cards { grid-template-columns: 1fr; }
+}
+
+.filebtn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.offline { margin-top: 14px; border-color: var(--custom); }
+.offline h2 { font-size: 15px; margin: 0 0 4px; }
+.offline h3 { font-size: 13px; margin: 14px 0 4px; }
+.offline ol { margin: 6px 0 10px; padding-left: 20px; color: var(--muted); }
+.offline pre.json { background: var(--code); padding: 10px; border-radius: 6px; margin: 0 0 8px; }
+body.dragging main { outline: 3px dashed var(--accent); outline-offset: 6px; border-radius: 10px; }
+</style>
+</head>
+<body>
+  <header class="top">
+    <h1>Error Logs</h1>
+    <p class="sub">TalentLink360 · <code>Mobile/Auth/GetErrorLogs</code></p>
+  </header>
+
+  <main>
+    <form id="search" class="panel" novalidate>
+      <div class="row">
+        <label class="field grow">
+          <span>Server</span>
+          <select id="server">
+            <option value="https://main.talentlink360.com/IleadCom_HR_API/api/v2/" data-subscriber="1">Production · main.talentlink360.com</option>
+            <option value="https://eg.talentlink360.com/TalentLink_Subscription_API/api/v2/" data-subscriber="4">EG · eg.talentlink360.com</option>
+            <option value="https://test.talentlink360.com/Developmnet/TalentLink_Dev/TalentLink_Dev_API/api/v2/" data-subscriber="1">Test · test.talentlink360.com</option>
+            <option value="http://www.ileadcloud.com:8765/Developmnet/TalentLink_Dev/TalentLink_Dev_API/api/v2/">Dev · ileadcloud.com:8765</option>
+            <option value="custom">Custom…</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label class="field grow">
+          <span>Base URL</span>
+          <input id="baseUrl" type="url" spellcheck="false" autocomplete="off" required />
+        </label>
+      </div>
+      <div class="row">
+        <label class="field">
+          <span>Subscriber ID *</span>
+          <input id="subscriberId" type="number" min="0" step="1" inputmode="numeric" required />
+        </label>
+        <label class="field">
+          <span>Company ID *</span>
+          <input id="companyId" type="number" min="0" step="1" inputmode="numeric" required />
+        </label>
+        <label class="field">
+          <span>User ID <em>(empty = all)</em></span>
+          <input id="userId" type="number" min="0" step="1" inputmode="numeric" />
+        </label>
+        <label class="field">
+          <span>From date *</span>
+          <input id="fromDate" type="date" required />
+        </label>
+        <label class="field">
+          <span>To date *</span>
+          <input id="toDate" type="date" required />
+        </label>
+      </div>
+      <div class="actions">
+        <button id="go" type="submit">Search</button>
+        <label class="secondary filebtn chip" title="Load a saved GetErrorLogs response or a Download all file">Open JSON file…<input id="jsonFile" type="file" accept=".json,application/json,text/plain" hidden /></label>
+        <span id="status" class="status" role="status" aria-live="polite"></span>
+      </div>
+    </form>
+
+    <section id="offline" class="panel offline" hidden>
+      <h2>The browser couldn't read the server's answer</h2>
+      <p class="hint">The TalentLink360 API doesn't send CORS headers, so a page opened from a file or GitHub Pages
+        isn't allowed to read its reply.</p>
+      <h3>Please run this in Terminal</h3>
+      <p class="hint">It opens this page in a separate Chrome window that is allowed to read the reply. Search again there.</p>
+      <pre id="chromeCmd" class="json"></pre>
+      <button type="button" class="secondary" id="copyChrome">Copy command</button>
+      <h3>Or get the data with curl</h3>
+      <ol>
+        <li>Copy this command and run it in Terminal. It saves <code>error-logs.json</code> in the current folder.</li>
+        <li>Click <b>Open JSON file…</b> above (or drop the file on this page).</li>
+      </ol>
+      <pre id="curlCmd" class="json"></pre>
+      <button type="button" class="secondary" id="copyCurl">Copy command</button>
+    </section>
+
+    <section id="results" hidden>
+      <div id="summary" class="summary"></div>
+
+      <section class="list">
+        <h2>With attachments <span id="attCount" class="count"></span></h2>
+        <p class="hint">Rows that have a <code>filePath</code>. Files sent in the same report are grouped into one card.</p>
+        <div id="attList" class="cards"></div>
+      </section>
+
+      <section class="list">
+        <h2>Without attachments <span id="plainCount" class="count"></span></h2>
+        <div id="kindFilter" class="chips" role="group" aria-label="Filter by kind"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th><th>User</th><th>Time</th><th>Kind</th><th>Summary</th><th>App / OS</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="plainList"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+<script>
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const STORE_KEY = 'errorLogsViewer.form';
+const PAGE_SIZE = 300;
+const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'];
+
+const SERVER_LABELS = {
+  'main.talentlink360.com': { label: 'Production', cls: 'prod' },
+  'eg.talentlink360.com': { label: 'EG', cls: 'prod' },
+  'test.talentlink360.com': { label: 'Test', cls: 'test' },
+  'www.ileadcloud.com': { label: 'Dev', cls: 'test' },
+};
+
+const state = { plainRows: [], kindFilter: 'all', plainShown: PAGE_SIZE };
+
+/* ---------- small helpers ---------- */
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'class') node.className = v;
+    else if (k === 'text') node.textContent = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return node;
+}
+
+function safeUrl(u) {
+  try {
+    const url = new URL(u);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function fmtTime(s) {
+  if (!s) return '—';
+  return String(s).replace('T', ' ').replace(/\.\d+/, '').replace(/Z$/, ' UTC');
+}
+
+function today() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function loadSaved() {
+  try {
+    return JSON.parse(localStorage.getItem(STORE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function save(values) {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(values));
+  } catch {
+    /* storage unavailable: ignore */
+  }
+}
+
+function serverInfo(baseUrl) {
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase();
+    return SERVER_LABELS[host] || { label: 'Custom', cls: 'custom' };
+  } catch {
+    return { label: 'Custom', cls: 'custom' };
+  }
+}
+
+/* ---------- message parsing ---------- */
+
+function parseMessage(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw === 'string') {
+    const t = raw.trim();
+    if (t.startsWith('{') || t.startsWith('[')) {
+      try {
+        return JSON.parse(t);
+      } catch {
+        /* keep as text */
+      }
+    }
+    return raw;
+  }
+  return raw;
+}
+
+function kindOf(msg) {
+  if (msg === null) return 'empty';
+  if (typeof msg === 'string') return 'text';
+  if (typeof msg === 'object') {
+    if (msg.kind) return String(msg.kind);
+    if (msg.method && msg.url) return 'http';
+    return 'other';
+  }
+  return 'text';
+}
+
+function summaryOf(msg) {
+  const kind = kindOf(msg);
+  if (kind === 'empty') return '—';
+  if (kind === 'text') return msg;
+  const screen = msg.screenAtObservation ? ` · ${msg.screenAtObservation}` : '';
+  switch (kind) {
+    case 'reportIssue':
+      return [msg.title, msg.description].filter(Boolean).join(' — ') || '(no title)';
+    case 'slowFrames':
+      return `${msg.title || 'Slow frames'}: ${msg.slowFrames ?? '?'}/${msg.frames ?? '?'} slow, ` +
+        `${msg.frozenFrames ?? 0} frozen, max ${msg.maxTotalMs ?? '?'} ms${screen}`;
+    case 'http': {
+      const err = msg.error ? ` ${msg.error.type || ''} ${msg.error.message || ''}`.trimEnd() : '';
+      const code = msg.statusCode ? ` → ${msg.statusCode}` : '';
+      return `${msg.method} ${msg.url}${code}${err}`;
+    }
+    default:
+      return (msg.title || msg.message || msg.description || JSON.stringify(msg).slice(0, 200)) + screen;
+  }
+}
+
+/* ---------- calling the API from the page ---------- */
+
+const ENDPOINT = 'Mobile/Auth/GetErrorLogs';
+
+/* Same body the mobile app and the local viewer send. */
+function apiBody(f) {
+  const userId = f.userId === '' ? null : Number(f.userId);
+  return {
+    userId: userId ?? 0,
+    subscriberId: Number(f.subscriberId),
+    companyId: Number(f.companyId),
+    langId: 'en',
+    deviceTypeCode: 0,
+    deviceToken: '',
+    deviceSerial: 'WEB',
+    appVersion: 'web',
+    oSVersion: 'web',
+    data: { userId, fromDate: f.fromDate, toDate: f.toDate },
+  };
+}
+
+/* jQuery AJAX POST; always resolves with the HTTP status (0 = blocked or no answer) and body text. */
+function ajaxPost(url, body) {
+  return new Promise((resolve) => {
+    jQuery.ajax({
+      url,
+      method: 'POST',
+      contentType: 'application/json',
+      data: JSON.stringify(body),
+      dataType: 'text',
+      timeout: 60000,
+    }).always((a, textStatus, b) => {
+      const xhr = textStatus === 'success' || textStatus === 'notmodified' ? b : a;
+      resolve({ status: xhr.status, text: xhr.responseText ?? '', textStatus });
+    });
+  });
+}
+
+function curlCommand(target, body) {
+  return `curl -s -X POST '${target}' \\\n  -H 'Content-Type: application/json' \\\n  --data '${JSON.stringify(body)}' \\\n  -o error-logs.json`;
+}
+
+/* Turns a GetErrorLogs reply (or a "Download all" file, or a bare array) into what render() takes. */
+function toResult(json, target) {
+  if (Array.isArray(json)) return { ok: true, target, result: json };
+  if (!json || typeof json !== 'object') throw new Error('This file is not a GetErrorLogs response');
+  const errors = json.error;
+  const success = typeof json.success === 'boolean' ? json.success : true;
+  const ok = success && !(Array.isArray(errors) && errors.length);
+  return {
+    ok,
+    target: json.target || target,
+    message: json.responseMessage ?? json.message,
+    error: errors,
+    result: Array.isArray(json.result) ? json.result : [],
+  };
+}
+
+/* ---------- form ---------- */
+
+const presetValues = [...$('server').options].map((o) => o.value).filter((v) => v !== 'custom');
+
+/* Subscriber ID each server uses by default (the option's data-subscriber). */
+function defaultSubscriber(baseUrl) {
+  const option = [...$('server').options].find((o) => o.value === baseUrl);
+  return option?.dataset.subscriber ?? '';
+}
+
+function applyServerChoice() {
+  const choice = $('server').value;
+  const input = $('baseUrl');
+  if (choice === 'custom') {
+    input.readOnly = false;
+    if (presetValues.includes(input.value)) input.value = '';
+    input.focus();
+  } else {
+    input.value = choice;
+    input.readOnly = true;
+    // Fill in the server's subscriber; the field stays editable.
+    const subscriber = defaultSubscriber(choice);
+    if (subscriber !== '') $('subscriberId').value = subscriber;
+  }
+}
+
+function initForm() {
+  const saved = loadSaved();
+  const base = saved.baseUrl || presetValues[0];
+  $('server').value = presetValues.includes(base) ? base : 'custom';
+  $('baseUrl').value = base;
+  $('baseUrl').readOnly = $('server').value !== 'custom';
+  $('subscriberId').value = saved.subscriberId || defaultSubscriber(base);
+  $('companyId').value = saved.companyId ?? '';
+  $('userId').value = saved.userId ?? '';
+  $('fromDate').value = saved.fromDate || today();
+  $('toDate').value = saved.toDate || today();
+  $('server').addEventListener('change', applyServerChoice);
+  $('search').addEventListener('submit', onSearch);
+  $('jsonFile').addEventListener('change', (e) => {
+    if (e.target.files[0]) openJsonFile(e.target.files[0]);
+    e.target.value = '';
+  });
+  copyButton('copyCurl', 'curlCmd');
+  copyButton('copyChrome', 'chromeCmd');
+  $('chromeCmd').textContent = chromeCommand();
+  let depth = 0;
+  document.addEventListener('dragenter', (e) => { e.preventDefault(); depth++; document.body.classList.add('dragging'); });
+  document.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; document.body.classList.remove('dragging'); } });
+  document.addEventListener('dragover', (e) => e.preventDefault());
+  document.addEventListener('drop', (e) => {
+    e.preventDefault();
+    depth = 0;
+    document.body.classList.remove('dragging');
+    const file = e.dataTransfer.files[0];
+    if (file) openJsonFile(file);
+  });
+}
+
+function copyButton(buttonId, preId) {
+  $(buttonId).addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($(preId).textContent);
+      $(buttonId).textContent = 'Copied';
+    } catch {
+      getSelection().selectAllChildren($(preId));
+      $(buttonId).textContent = 'Press Cmd+C to copy';
+    }
+    setTimeout(() => { $(buttonId).textContent = 'Copy command'; }, 2000);
+  });
+}
+
+// Command that reopens this page in a Chrome window with CORS checks off.
+// Opened from a file: the file's own path (e.g. ~/Downloads/error-logs-viewer.html).
+// Opened from a site (GitHub Pages): the page's URL.
+function chromeCommand() {
+  let target;
+  if (location.protocol === 'file:') {
+    const path = decodeURIComponent(location.pathname);
+    const home = path.match(/^\/Users\/[^/]+(\/.*)$/);
+    if (home && /^[\w./-]+$/.test(home[1])) target = '~' + home[1];
+    else if (home) target = `"$HOME${home[1].replace(/(["\\$`])/g, '\\$1')}"`;
+    else target = `'${path.replace(/'/g, `'\\''`)}'`;
+  } else {
+    target = location.origin + location.pathname;
+  }
+  return `open -na "Google Chrome" --args --disable-web-security --user-data-dir=/tmp/chrome-nocors ${target}`;
+}
+
+async function openJsonFile(file) {
+  try {
+    const json = JSON.parse(await file.text());
+    const data = toResult(json, file.name);
+    const form = readForm();
+    const req = json && json.request;
+    if (req) Object.assign(form, { ...req, userId: req.userId ?? '' });
+    if (safeUrl(data.target)) form.baseUrl = data.target;
+    $('offline').hidden = true;
+    setStatus(data.ok ? `Opened ${file.name}` : `${file.name}: ${data.message || 'the server reported a failure'}`, !data.ok);
+    render(data, form);
+  } catch (err) {
+    setStatus(`Could not open ${file.name}: ${err.message}`, true);
+  }
+}
+
+function setStatus(text, isError = false) {
+  $('status').textContent = text;
+  $('status').classList.toggle('error', isError);
+}
+
+function readForm() {
+  let baseUrl = $('baseUrl').value.trim();
+  if (baseUrl && !baseUrl.endsWith('/')) baseUrl += '/';
+  return {
+    baseUrl,
+    subscriberId: $('subscriberId').value.trim(),
+    companyId: $('companyId').value.trim(),
+    userId: $('userId').value.trim(),
+    fromDate: $('fromDate').value,
+    toDate: $('toDate').value,
+  };
+}
+
+function validate(f) {
+  if (!f.baseUrl) return 'Base URL is required';
+  if (!safeUrl(f.baseUrl)) return 'Base URL must be a full http(s) URL';
+  if (f.subscriberId === '') return 'Subscriber ID is required';
+  if (f.companyId === '') return 'Company ID is required';
+  if (!f.fromDate || !f.toDate) return 'From date and To date are required';
+  if (f.fromDate > f.toDate) return 'From date is after To date';
+  return null;
+}
+
+async function onSearch(e) {
+  e.preventDefault();
+  const form = readForm();
+  const problem = validate(form);
+  if (problem) return setStatus(problem, true);
+
+  $('baseUrl').value = form.baseUrl;
+  save(form);
+  $('go').disabled = true;
+  setStatus('Loading…');
+
+  const target = new URL(ENDPOINT, form.baseUrl).href;
+  const body = apiBody(form);
+  $('offline').hidden = true;
+
+  try {
+    if (!window.jQuery) {
+      setStatus('jQuery could not load (no internet?). Reload the page and try again.', true);
+      return;
+    }
+    const started = performance.now();
+    const reply = await ajaxPost(target, body);
+    const durationMs = Math.round(performance.now() - started);
+    if (reply.status === 0) {
+      // Blocked by CORS, no connection or timed out: hand over a Terminal command instead.
+      $('curlCmd').textContent = curlCommand(target, body);
+      $('offline').hidden = false;
+      setStatus(reply.textStatus === 'timeout'
+        ? 'The server did not answer in 60s. Use the command below, then open the saved file.'
+        : 'The browser blocked the call. Use the command below, then open the saved file.', true);
+      return;
+    }
+    let json;
+    try {
+      json = JSON.parse(reply.text);
+    } catch {
+      setStatus(`Server returned non-JSON (HTTP ${reply.status})`, true);
+      $('results').hidden = true;
+      return;
+    }
+    const data = { ...toResult(json, target), httpStatus: reply.status, durationMs };
+    if (reply.status < 200 || reply.status >= 300) data.ok = false;
+    if (!data.ok) {
+      const details = Array.isArray(data.error) && data.error.length ? `\n${JSON.stringify(data.error)}` : '';
+      const status = data.httpStatus ? ` (HTTP ${data.httpStatus})` : '';
+      setStatus(`${data.message || 'Request failed'}${status}${details}`, true);
+      if (!data.result || !data.result.length) {
+        $('results').hidden = true;
+        return;
+      }
+    } else {
+      setStatus('');
+    }
+    render(data, form);
+  } catch (err) {
+    setStatus(`Something went wrong: ${err.message}`, true);
+  } finally {
+    $('go').disabled = false;
+  }
+}
+
+/* ---------- rendering ---------- */
+
+function byNewest(a, b) {
+  const t = String(b.createdDate || '').localeCompare(String(a.createdDate || ''));
+  return t !== 0 ? t : (b.id || 0) - (a.id || 0);
+}
+
+function render(data, form) {
+  const rows = (data.result || []).map((r) => ({ ...r, _msg: parseMessage(r.message) }));
+  rows.sort(byNewest);
+
+  const withFiles = rows.filter((r) => typeof r.filePath === 'string' && r.filePath.trim() !== '');
+  const plain = rows.filter((r) => !(typeof r.filePath === 'string' && r.filePath.trim() !== ''));
+
+  const info = serverInfo(form.baseUrl);
+  $('summary').replaceChildren(
+    el('span', { class: `badge ${info.cls}`, text: info.label }),
+    el('span', {}, el('code', { text: data.target || form.baseUrl })),
+    el('span', { text: `${rows.length} rows` }),
+    data.durationMs ? el('span', { text: `${data.durationMs} ms` }) : '',
+    el('button', {
+      type: 'button',
+      class: 'secondary',
+      disabled: rows.length === 0,
+      onclick: () => downloadAll(data, form, info.label),
+    }, downloadIcon(), 'Download all (JSON)'),
+  );
+
+  renderAttachments(withFiles);
+  state.plainRows = plain;
+  state.kindFilter = 'all';
+  state.plainShown = PAGE_SIZE;
+  renderKindChips();
+  renderPlain();
+  $('results').hidden = false;
+}
+
+/* Rows saved by one upload share the user and createdDate (to the second). */
+function groupAttachments(rows) {
+  const groups = new Map();
+  for (const r of rows) {
+    const key = `${r.userId}|${String(r.createdDate || '').slice(0, 19)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  }
+  return [...groups.values()].map((list) => {
+    list.sort((a, b) => (a.id || 0) - (b.id || 0));
+    const files = [...new Set(list.map((r) => r.filePath))];
+    const messages = list.filter((r) => r._msg !== null);
+    return { rows: list, files, messages, first: messages[0] || list[0] };
+  });
+}
+
+/* Saves the whole response (every row, both lists) as one JSON file. */
+function downloadAll(data, form, serverLabel) {
+  const payload = {
+    server: serverLabel,
+    target: data.target,
+    request: {
+      subscriberId: form.subscriberId,
+      companyId: form.companyId,
+      userId: form.userId || null,
+      fromDate: form.fromDate,
+      toDate: form.toDate,
+    },
+    downloadedAt: new Date().toISOString(),
+    count: (data.result || []).length,
+    result: data.result || [],
+  };
+  const parts = ['error-logs', serverLabel.toLowerCase(), `s${form.subscriberId}`, `c${form.companyId}`];
+  if (form.userId) parts.push(`u${form.userId}`);
+  parts.push(form.fromDate, form.toDate);
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = el('a', { href: url, download: `${parts.join('_')}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'icon');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M12 3v12m0 0-5-5m5 5 5-5M4 19h16');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '2');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.append(path);
+  return svg;
+}
+
+function fileLink(url) {
+  const href = safeUrl(url);
+  const name = String(url).split('/').pop();
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  const preview = IMAGE_EXT.includes(ext)
+    ? el('img', { src: href, alt: name, loading: 'lazy' })
+    : el('span', { class: 'ext', text: ext ? ext.toUpperCase() : 'FILE' });
+  if (!href) return el('span', { class: 'file' }, preview, name);
+  // Download goes through this app's server so the browser saves the file instead of opening it.
+  return el('div', { class: 'file-wrap' },
+    el('a', { class: 'file', href, target: '_blank', rel: 'noopener noreferrer', title: `Open ${name}` }, preview, name),
+    el('a', {
+      class: 'dl',
+      href,
+      download: name,
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      title: `Download ${name}`,
+      'aria-label': `Download ${name}`,
+    }, downloadIcon()),
+  );
+}
+
+function messageBlock(row) {
+  const msg = row._msg;
+  const kind = kindOf(msg);
+  if (kind === 'reportIssue') {
+    const names = Array.isArray(msg.attachments) && msg.attachments.length
+      ? el('div', { class: 'meta', text: `App file names: ${msg.attachments.join(', ')}` })
+      : null;
+    return el('div', {},
+      el('h3', { dir: 'auto', text: msg.title || '(no title)' }),
+      msg.description ? el('p', { class: 'desc', dir: 'auto', text: msg.description }) : null,
+      msg.hasVoiceNote ? el('div', { class: 'meta', text: 'Has voice note' }) : null,
+      names,
+    );
+  }
+  return el('div', {},
+    el('span', { class: 'kind', text: kind }),
+    el('p', { class: 'desc', text: summaryOf(msg) }),
+  );
+}
+
+function renderAttachments(rows) {
+  const groups = groupAttachments(rows);
+  $('attCount').textContent = `(${rows.length} rows · ${groups.length} reports)`;
+  if (!groups.length) {
+    $('attList').replaceChildren(el('p', { class: 'empty', text: 'No rows with attachments.' }));
+    return;
+  }
+  $('attList').replaceChildren(
+    ...groups.map((g) => {
+      const f = g.first;
+      const head = el('div', { class: 'card-head' },
+        el('span', { class: 'kind', text: kindOf(f._msg) }),
+        el('span', { class: 'meta', text: `User ${f.userId} · ${fmtTime(f.errorTime || f.createdDate)}` }),
+      );
+      const body = g.messages.length
+        ? g.messages.map(messageBlock)
+        : [el('p', { class: 'desc meta', text: 'No message, file only.' })];
+      return el('article', { class: 'card' },
+        head,
+        ...body,
+        el('div', { class: 'files' }, g.files.map(fileLink)),
+        el('div', { class: 'meta', text: `IDs ${g.rows.map((r) => r.id).join(', ')} · app ${f.appVersion || '?'} · OS ${f.oSVersion || '?'} · ${f.deviceSerial || ''}` }),
+        el('details', { class: 'raw' },
+          el('summary', { text: 'Raw JSON' }),
+          el('pre', { class: 'json', text: JSON.stringify(g.rows.map(stripInternal), null, 2) }),
+        ),
+      );
+    }),
+  );
+}
+
+function stripInternal(r) {
+  const { _msg, ...rest } = r;
+  return { ...rest, message: _msg };
+}
+
+function renderKindChips() {
+  const counts = new Map();
+  for (const r of state.plainRows) {
+    const k = kindOf(r._msg);
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  const kinds = [['all', state.plainRows.length], ...[...counts.entries()].sort((a, b) => b[1] - a[1])];
+  $('kindFilter').replaceChildren(
+    ...kinds.map(([k, n]) =>
+      el('button', {
+        type: 'button',
+        class: 'chip',
+        'aria-pressed': String(state.kindFilter === k),
+        text: `${k === 'all' ? 'All' : k} (${n})`,
+        onclick: () => {
+          state.kindFilter = k;
+          state.plainShown = PAGE_SIZE;
+          renderKindChips();
+          renderPlain();
+        },
+      }),
+    ),
+  );
+}
+
+function renderPlain() {
+  const rows = state.kindFilter === 'all'
+    ? state.plainRows
+    : state.plainRows.filter((r) => kindOf(r._msg) === state.kindFilter);
+  $('plainCount').textContent = `(${state.plainRows.length})`;
+  const body = $('plainList');
+
+  if (!rows.length) {
+    body.replaceChildren(el('tr', {}, el('td', { colspan: 7, class: 'empty', text: 'No rows without attachments.' })));
+    return;
+  }
+
+  const out = [];
+  for (const r of rows.slice(0, state.plainShown)) {
+    const detail = el('tr', { class: 'detail', hidden: true },
+      el('td', { colspan: 7 }, el('pre', { class: 'json', text: JSON.stringify(stripInternal(r), null, 2) })),
+    );
+    const toggle = el('button', {
+      type: 'button',
+      class: 'link',
+      'aria-expanded': 'false',
+      text: 'JSON',
+      onclick: (ev) => {
+        detail.hidden = !detail.hidden;
+        ev.currentTarget.setAttribute('aria-expanded', String(!detail.hidden));
+      },
+    });
+    out.push(
+      el('tr', {},
+        el('td', { class: 'nowrap', text: r.id }),
+        el('td', { class: 'nowrap', text: r.userId }),
+        el('td', { class: 'nowrap', text: fmtTime(r.errorTime || r.createdDate) }),
+        el('td', {}, el('span', { class: 'kind', text: kindOf(r._msg) })),
+        el('td', { class: 'sum', dir: 'auto', text: summaryOf(r._msg) }),
+        el('td', { class: 'nowrap meta', text: `${r.appVersion || '?'} / ${r.oSVersion || '?'}` }),
+        el('td', {}, toggle),
+      ),
+      detail,
+    );
+  }
+  if (rows.length > state.plainShown) {
+    out.push(el('tr', {}, el('td', { colspan: 7 },
+      el('button', {
+        type: 'button',
+        class: 'link',
+        text: `Show ${Math.min(PAGE_SIZE, rows.length - state.plainShown)} more (${rows.length - state.plainShown} left)`,
+        onclick: () => {
+          state.plainShown += PAGE_SIZE;
+          renderPlain();
+        },
+      }),
+    )));
+  }
+  body.replaceChildren(...out);
+}
+
+initForm();
+</script>
+</body>
+</html>
