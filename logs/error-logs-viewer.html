@@ -560,7 +560,7 @@ function initForm() {
   $('baseUrl').value = base;
   $('baseUrl').readOnly = $('server').value !== 'custom';
   $('subscriberId').value = saved.subscriberId || defaultSubscriber(base);
-  $('companyId').value = saved.companyId ?? '';
+  $('companyId').value = saved.companyId || '1';
   $('userId').value = saved.userId ?? '';
   $('fromDate').value = saved.fromDate || today();
   $('toDate').value = saved.toDate || today();
